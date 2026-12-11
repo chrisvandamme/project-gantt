@@ -1,0 +1,12 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const read = filename => fs.readFileSync(path.join(__dirname, filename), "utf8");
+const scripts = ["vendor/graphlib.min.js", "vendor/lucide.min.js", "schedule.js", "app.js"];
+let html = read("index.html");
+html = html.replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${read("style.css")}\n</style>`);
+for (const filename of scripts) html = html.replace(`<script defer src="${filename}"></script>`, "");
+const bundled = scripts.map(filename => `<script>\n${read(filename).replace(/<\/script/gi, "<\\/script")}\n</script>`).join("\n");
+const licenses = ["vendor/graphlib-LICENSE", "vendor/lucide-LICENSE"].map(filename => `${filename}\n${read(filename)}`).join("\n\n").replace(/--/g, "- -");
+html = html.replace("</body>", () => `${bundled}\n<!-- Third-party licenses\n${licenses}\n-->\n</body>`);
+fs.writeFileSync(path.join(__dirname, "waypoint.html"), html);
+console.log(`Built waypoint.html (${Math.round(Buffer.byteLength(html) / 1024)} KB). All scripts, styles, icons, and licenses are embedded.`);

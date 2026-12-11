@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#245e4c">
+  <title>Waypoint | Project planner</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23245e4c'/%3E%3Cpath d='M8 9v14h16M12 12h8m-5 5h10' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/graphlib.min.js"></script>
+  <script defer src="vendor/lucide.min.js"></script>
+  <script defer src="schedule.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Waypoint home"><span class="brand-mark"><i data-lucide="chart-no-axes-gantt"></i></span>waypoint<span class="brand-period">.</span></a>
+    <div class="workspace-name"><span class="header-divider"></span>Project workspace <i data-lucide="chevron-right"></i><span id="breadcrumb">Website relaunch</span></div>
+    <div class="top-actions"><span class="saved" id="save-status"><span></span>Saved on this device</span><button class="icon-button" id="settings-button" title="Project settings" aria-label="Project settings"><i data-lucide="settings-2"></i></button><span class="avatar">YOU</span></div>
+  </header>
+
+  <main>
+    <section class="project-heading">
+      <div><div class="eyebrow"><span class="live-dot"></span> PROJECT PLAN <span class="sample-tag" id="sample-tag">SAMPLE PROJECT</span></div><button id="project-title" class="title-button" title="Edit project settings"><h1 id="project-name">Website relaunch</h1><i data-lucide="pencil"></i></button><p class="project-subtitle" id="project-subtitle">A clear path from the first idea to launch day.</p></div>
+      <div class="project-actions"><button class="button" id="import-button"><i data-lucide="upload"></i><span>Import</span></button><button class="button" id="export-button"><i data-lucide="download"></i><span>Export</span></button><button class="button primary" id="add-task"><i data-lucide="plus"></i>Add task</button></div>
+    </section>
+
+    <section class="summary" aria-label="Project summary">
+      <div class="metric"><div class="metric-label">Planned finish <i data-lucide="flag"></i></div><strong id="metric-finish">-</strong><span id="metric-duration">Most-likely schedule</span></div>
+      <div class="metric"><div class="metric-label">80% confidence finish <i data-lucide="shield-check"></i></div><strong id="metric-p80">-</strong><span class="confidence-note">Based on 2,000 simulated schedules</span></div>
+      <div class="metric"><div class="metric-label">Contingency at 80% <i data-lucide="hourglass"></i></div><strong id="metric-buffer">-</strong><span>Beyond the planned finish</span></div>
+      <div class="metric"><div class="metric-label">Task progress <i data-lucide="circle-check"></i></div><div class="progress-metric"><strong id="metric-progress">0%</strong><span id="metric-count">0 tasks</span></div><div class="mini-progress"><span id="project-progress"></span></div></div>
+    </section>
+
+    <section class="planning-area">
+      <div class="view-bar"><div class="tabs" role="tablist" aria-label="Plan views"><button class="tab active" role="tab" id="tab-timeline" aria-selected="true" aria-controls="view-timeline" data-view="timeline"><i data-lucide="chart-no-axes-gantt"></i>Timeline</button><button class="tab" role="tab" id="tab-tasks" aria-selected="false" aria-controls="view-tasks" data-view="tasks"><i data-lucide="list-checks"></i>Task list</button><button class="tab" role="tab" id="tab-forecast" aria-selected="false" aria-controls="view-forecast" data-view="forecast"><i data-lucide="chart-no-axes-combined"></i>Risk forecast</button></div><div class="view-bar-right"><i data-lucide="calendar-days"></i><span id="date-range"></span></div></div>
+      <div class="timeline-toolbar"><div class="filter-wrap"><i data-lucide="search"></i><input id="search" type="search" placeholder="Find a task..." aria-label="Find a task"></div><div class="toolbar-controls"><label class="switch-label"><input id="show-risk" type="checkbox" checked role="switch"><span class="switch"></span>Uncertainty</label><label class="switch-label"><input id="show-critical" type="checkbox" role="switch"><span class="switch"></span>Critical path</label><span class="toolbar-separator"></span><button class="icon-button" id="zoom-out" title="Zoom out" aria-label="Zoom out"><i data-lucide="minus"></i></button><span id="zoom-label" class="zoom-label">100%</span><button class="icon-button" id="zoom-in" title="Zoom in" aria-label="Zoom in"><i data-lucide="plus"></i></button><button class="icon-button" id="fit-chart" title="Fit timeline to width" aria-label="Fit timeline to width"><i data-lucide="scan-line"></i></button></div></div>
+
+      <div id="view-timeline" class="view" role="tabpanel" aria-labelledby="tab-timeline"><div class="chart-scroller" id="chart-scroller" tabindex="0" aria-label="Project Gantt timeline"><div id="gantt"></div></div><div class="chart-footer"><div class="legend"><span><b class="legend-line green"></b>Discovery</span><span><b class="legend-line blue"></b>Design & build</span><span><b class="legend-line gold"></b>Launch</span><span><b class="legend-range"></b>P10 start to P90 finish</span><span><b class="legend-diamond"></b>Milestone</span></div><span id="calendar-note" class="calendar-note">Working days</span></div></div>
+      <div id="view-tasks" class="view" role="tabpanel" aria-labelledby="tab-tasks" hidden></div>
+      <div id="view-forecast" class="view" role="tabpanel" aria-labelledby="tab-forecast" hidden></div>
+    </section>
+
+    <section class="bottom-strip"><div class="simulation-status"><span class="status-icon"><i data-lucide="git-branch"></i></span><div><strong id="dependency-summary">Everything is connected.</strong><span id="critical-summary">Dependency-aware scheduling</span></div></div><button class="text-button" id="forecast-link">Explore forecast<i data-lucide="arrow-up-right"></i></button></section>
+    <footer class="page-footer"><span>WAYPOINT <span class="footer-dot">/</span> A little clarity for what comes next.</span><div><button id="undo-button" class="text-button" disabled><i data-lucide="undo-2"></i>Undo</button><button id="reset-button" class="text-button">Reset sample</button><button id="new-button" class="text-button">New project</button></div></footer>
+  </main>
+
+  <dialog id="task-dialog" class="editor-dialog" aria-labelledby="editor-title">
+    <form id="task-form"><div class="dialog-header"><div><div class="eyebrow">TASK DETAILS</div><h2 id="editor-title">Edit task</h2></div><button type="button" class="icon-button" data-close="task-dialog" aria-label="Close task editor"><i data-lucide="x"></i></button></div><div class="dialog-content">
+      <label>Task name<input id="task-name" maxlength="120" required autocomplete="off"></label>
+      <div class="form-row"><label>Owner<input id="task-owner" maxlength="80" placeholder="Unassigned"></label><label>Phase<select id="task-phase"><option value="discovery">Discovery</option><option value="build">Design & build</option><option value="launch">Launch</option></select></label></div>
+      <div class="form-section-title">Duration estimates <span id="duration-units">working days</span></div><div class="form-row thirds"><label>Optimistic<input id="task-min" type="number" min="0" max="3650" step="0.5" required></label><label>Most likely<input id="task-mode" type="number" min="0" max="3650" step="0.5" required></label><label>Pessimistic<input id="task-max" type="number" min="0" max="3650" step="0.5" required></label></div>
+      <div class="form-row"><label>Earliest start<input id="task-offset" type="date" required></label><label>Dependency lag (<span id="lag-units">working days</span>)<input id="task-lag" type="number" min="0" max="3650" step="0.5" required></label></div>
+      <fieldset class="dependency-field"><legend>Finish-to-start dependencies <span id="dependency-count"></span></legend><div id="dependency-options"></div></fieldset>
+      <label class="progress-label">Completion <output id="progress-value">0%</output><input id="task-progress" type="range" min="0" max="100" step="5"></label>
+      <p class="form-error" id="task-error" role="alert"></p>
+    </div><div class="dialog-footer"><button type="button" class="icon-button danger" id="delete-task" title="Delete task" aria-label="Delete task"><i data-lucide="trash-2"></i></button><span class="spacer"></span><button type="button" class="button" data-close="task-dialog">Cancel</button><button type="submit" class="button primary"><i data-lucide="check"></i>Save task</button></div></form>
+  </dialog>
+
+  <dialog id="project-dialog" class="project-dialog" aria-labelledby="project-dialog-title"><form id="project-form"><div class="dialog-header"><h2 id="project-dialog-title">Project settings</h2><button type="button" class="icon-button" data-close="project-dialog" aria-label="Close settings"><i data-lucide="x"></i></button></div><div class="dialog-content"><label>Project name<input id="settings-name" maxlength="120" required></label><label>Start date<input id="settings-start" type="date" required></label><label class="switch-label"><input id="settings-weekends" type="checkbox" role="switch"><span class="switch"></span>Include weekends in schedule</label><label>Project note<input id="settings-note" maxlength="180"></label><p class="form-error" id="project-error" role="alert"></p></div><div class="dialog-footer"><button type="button" class="button" data-close="project-dialog">Cancel</button><button type="submit" class="button primary">Save changes</button></div></form></dialog>
+  <dialog id="confirm-dialog" class="project-dialog" aria-labelledby="confirm-title"><div class="dialog-header"><h2 id="confirm-title">Confirm action</h2></div><p id="confirm-message" class="confirm-message"></p><div class="dialog-footer"><button class="button" id="confirm-cancel">Cancel</button><button class="button primary" id="confirm-ok">Continue</button></div></dialog>
+  <input type="file" id="import-file" accept=".json,application/json" hidden>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
