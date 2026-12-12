@@ -7,29 +7,39 @@
   const escape = value => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
   const icon = name => `<i data-lucide="${name}"></i>`;
   const number = value => Number(value.toFixed(1));
-  const phaseOf = task => ["discovery", "build", "launch"].includes(task.phase) ? task.phase : "discovery";
+  const defaultPhases = () => [
+    { id: "discovery", name: "Discovery", color: "#245e4c" },
+    { id: "build", name: "Design & build", color: "#6c87bd" },
+    { id: "launch", name: "Launch", color: "#bf934b" }
+  ];
+  const phaseOf = task => project?.phases?.find(phase => phase.id === task.phase) || project?.phases?.[0] || defaultPhases()[0];
   const history = [];
   let project, result, editingId = null, activeView = "timeline", scale = 26, query = "", toastTimer;
   let filtered = [], dragging = false;
 
   function sample() {
-    const make = (id, name, owner, phase, min, mode, max, deps, progress = 0, lag = 0) => ({ id, name, owner, phase, min, mode, max, deps, progress, offset: 0, lag });
-    return { version: 1, name: "Website relaunch", start: "2026-12-14", includeWeekends: false, note: "A clear path from the first idea to launch day.", sample: true, tasks: [
-      make("kickoff", "Project kickoff", "Alex", "discovery", 1, 2, 3, [], 100),
-      make("research", "Research & discovery", "Alex", "discovery", 3, 4, 7, ["kickoff"], 75),
-      make("strategy", "Content strategy", "Sam", "discovery", 2, 3, 5, ["research"]),
-      make("wireframes", "Wireframes", "Jamie", "build", 3, 4, 6, ["strategy"]),
-      make("design", "Visual design", "Jamie", "build", 4, 5, 8, ["wireframes"]),
-      make("development", "Development", "Morgan", "build", 5, 7, 11, ["design"]),
-      make("content", "Content production", "Sam", "build", 3, 4, 7, ["strategy"]),
-      make("qa", "Testing & quality assurance", "Morgan", "launch", 2, 3, 6, ["development", "content"]),
-      make("launch", "Launch day", "Team", "launch", 0, 0, 0, ["qa"], 0, 1)
+    const make = (id, name, owner, phase, min, mode, max, deps, progress = 0, lag = 0, budget = 0, spent = 0, burnRate = 0) => ({ id, name, owner, phase, min, mode, max, deps, progress, offset: 0, lag, budget, spent, burnRate });
+    return { version: 1, name: "Website relaunch", start: "2026-12-14", includeWeekends: false, note: "A clear path from the first idea to launch day.", currency: "USD", phases: defaultPhases(), sample: true, tasks: [
+      make("kickoff", "Project kickoff", "Alex", "discovery", 1, 2, 3, [], 100, 0, 12000, 12000, 0),
+      make("research", "Research & discovery", "Alex", "discovery", 3, 4, 7, ["kickoff"], 75, 0, 18000, 14500, 3500),
+      make("strategy", "Content strategy", "Sam", "discovery", 2, 3, 5, ["research"], 0, 0, 14000, 0, 4000),
+      make("wireframes", "Wireframes", "Jamie", "build", 3, 4, 6, ["strategy"], 0, 0, 16000, 0, 4000),
+      make("design", "Visual design", "Jamie", "build", 4, 5, 8, ["wireframes"], 0, 0, 22000, 0, 5000),
+      make("development", "Development", "Morgan", "build", 5, 7, 11, ["design"], 0, 0, 38000, 0, 7000),
+      make("content", "Content production", "Sam", "build", 3, 4, 7, ["strategy"], 0, 0, 14000, 0, 3500),
+      make("qa", "Testing & quality assurance", "Morgan", "launch", 2, 3, 6, ["development", "content"], 0, 0, 16000, 0, 4500),
+      make("launch", "Launch day", "Team", "launch", 0, 0, 0, ["qa"], 0, 1, 5000, 0, 5000)
     ] };
   }
 
   function normalize(value) {
     Schedule.validate(value);
-    return { version: 1, name: value.name, start: value.start, includeWeekends: value.includeWeekends === true, note: typeof value.note === "string" ? value.note.slice(0, 180) : "", sample: value.sample === true, tasks: value.tasks.map(task => ({ id: task.id, name: task.name, owner: task.owner, phase: phaseOf(task), min: task.min, mode: task.mode, max: task.max, deps: [...task.deps], progress: task.progress, offset: task.offset, lag: task.lag })) };
+    const numeric = (item, key) => Number.isFinite(Number(item[key])) && Number(item[key]) >= 0 ? Number(item[key]) : 0;
+    const phases = Array.isArray(value.phases) && value.phases.length
+      ? value.phases.filter(phase => phase && typeof phase.name === "string" && phase.name.trim()).slice(0, 20).map((phase, index) => ({ id: typeof phase.id === "string" && phase.id ? phase.id : `phase-${index + 1}`, name: phase.name.trim().slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(phase.color) ? phase.color : ["#245e4c", "#6c87bd", "#bf934b", "#a85c4d", "#7d77a4", "#4d8d8a"][index % 6] }))
+      : defaultPhases();
+    const validPhaseIds = new Set(phases.map(phase => phase.id));
+    return { version: 1, name: value.name, start: value.start, includeWeekends: value.includeWeekends === true, note: typeof value.note === "string" ? value.note.slice(0, 180) : "", currency: typeof value.currency === "string" && /^[A-Z]{3}$/.test(value.currency) ? value.currency : "USD", phases, sample: value.sample === true, tasks: value.tasks.map(task => ({ id: task.id, name: task.name, owner: task.owner, phase: validPhaseIds.has(task.phase) ? task.phase : phases[0].id, min: task.min, mode: task.mode, max: task.max, deps: [...task.deps], progress: task.progress, offset: task.offset, lag: task.lag, budget: numeric(task, "budget"), spent: numeric(task, "spent"), burnRate: numeric(task, "burnRate") })) };
   }
 
   function dateAt(days) {
@@ -68,6 +78,10 @@
     if (message) toast(message);
   }
   function refreshIcons() { lucide.createIcons(); }
+  function money(value) {
+    try { return new Intl.NumberFormat("en-US", { style: "currency", currency: project.currency, maximumFractionDigits: 0 }).format(value); }
+    catch { return `${project.currency} ${number(value).toLocaleString("en-US")}`; }
+  }
   function render() {
     document.title = `${project.name} | Waypoint`;
     $("project-name").textContent = project.name;
@@ -91,16 +105,17 @@
     $("dependency-summary").textContent = `${links} dependencies. One connected plan.`;
     $("critical-summary").textContent = `${critical} tasks on the critical path · ${result.iterations.toLocaleString()} simulated schedules`;
     $("undo-button").disabled = !history.length;
+    $("phase-legend").innerHTML = project.phases.map(phase => `<span><b class="legend-line" style="background:${escape(phase.color)}"></b>${escape(phase.name)}</span>`).join("") + '<span><b class="legend-range"></b>P10 start to P90 finish</span><span><b class="legend-diamond"></b>Milestone</span>';
     filtered = project.tasks.filter(task => `${task.name} ${task.owner}`.toLowerCase().includes(query));
     renderView();
   }
   function renderView() {
-    for (const name of ["timeline", "tasks", "forecast"]) {
+    for (const name of ["timeline", "tasks", "forecast", "budget"]) {
       $("view-" + name).hidden = activeView !== name;
       $("tab-" + name).classList.toggle("active", activeView === name);
       $("tab-" + name).setAttribute("aria-selected", activeView === name);
     }
-    $("search").disabled = activeView === "forecast";
+    $("search").disabled = activeView === "forecast" || activeView === "budget";
     for (const id of ["show-risk", "show-critical", "zoom-out", "zoom-in", "fit-chart"]) $(id).disabled = activeView !== "timeline";
     if (activeView === "timeline") renderTimeline();
     if (activeView === "tasks") renderTable();
@@ -109,6 +124,7 @@
       const assumptions = $("view-forecast").querySelector(".assumptions");
       assumptions.textContent = assumptions.textContent.replace("calendar days", project.includeWeekends ? "calendar days" : "working days");
     }
+    if (activeView === "budget") renderBudget();
     refreshIcons();
   }
   function emptyMarkup() {
@@ -157,8 +173,9 @@
     filtered.forEach((task, index) => {
       const row = result.rows[task.id];
       const phase = phaseOf(task);
+      const phaseColor = escape(phase.color);
       const title = `${task.name}\nPlanned: ${dateLabel(row.start)} - ${dateLabel(row.end)}\nP90 finish: ${dateLabel(row.p90End)}\nSlack: ${number(row.slack)} days`;
-      html += `<div class="gantt-row phase-${phase}"><button class="row-label" data-edit="${task.id}" title="Edit ${escape(task.name)}"><span class="row-number">${String(index + 1).padStart(2, "0")}</span><b class="phase-dot"></b><span class="task-label-content"><span class="task-label-name">${escape(task.name)}</span><span class="task-label-meta"><b class="owner-dot">${escape((task.owner || "?").slice(0, 1).toUpperCase())}</b>${escape(task.owner || "Unassigned")}${task.progress ? ` · ${task.progress}%` : ""}</span></span><span class="row-duration">${task.mode}d</span></button><div class="row-track">${weekends}${showRisk ? `<span class="uncertainty-band" style="left:${row.p10Start * scale}px;width:${Math.max(2, (row.p90End - row.p10Start) * scale)}px" title="P10 start to P90 finish"></span>` : ""}<button class="task-bar phase-${phase}${showCritical && row.critical ? " is-critical" : ""}${task.mode === 0 ? " milestone" : ""}" data-edit="${task.id}" style="left:${row.start * scale}px;width:${Math.max(7, task.mode * scale)}px" title="${escape(title)}" aria-label="Edit ${escape(task.name)}"><span class="bar-progress" style="width:${task.progress}%"></span><span class="bar-title">${escape(task.name)}</span>${task.mode > 0 ? `<span class="resize-handle" data-resize="${task.id}" title="Resize duration"></span>` : ""}</button>${task.mode === 0 ? `<span class="milestone-label" style="left:${row.start * scale + 15}px">${escape(task.name)}</span>` : ""}</div></div>`;
+      html += `<div class="gantt-row phase-custom"><button class="row-label" data-edit="${task.id}" title="Edit ${escape(task.name)}"><span class="row-number">${String(index + 1).padStart(2, "0")}</span><b class="phase-dot" style="background:${phaseColor}"></b><span class="task-label-content"><span class="task-label-name">${escape(task.name)}</span><span class="task-label-meta"><b class="owner-dot">${escape((task.owner || "?").slice(0, 1).toUpperCase())}</b>${escape(task.owner || "Unassigned")}${task.progress ? ` · ${task.progress}%` : ""}</span></span><span class="row-duration">${task.mode}d</span></button><div class="row-track">${weekends}${showRisk ? `<span class="uncertainty-band" style="left:${row.p10Start * scale}px;width:${Math.max(2, (row.p90End - row.p10Start) * scale)}px" title="P10 start to P90 finish"></span>` : ""}<button class="task-bar phase-custom${showCritical && row.critical ? " is-critical" : ""}${task.mode === 0 ? " milestone" : ""}" data-edit="${task.id}" style="left:${row.start * scale}px;width:${Math.max(7, task.mode * scale)}px;background:${phaseColor};border-color:${phaseColor}" title="${escape(title)}" aria-label="Edit ${escape(task.name)}"><span class="bar-progress" style="width:${task.progress}%"></span><span class="bar-title">${escape(task.name)}</span>${task.mode > 0 ? `<span class="resize-handle" data-resize="${task.id}" title="Resize duration"></span>` : ""}</button>${task.mode === 0 ? `<span class="milestone-label" style="left:${row.start * scale + 15}px">${escape(task.name)}</span>` : ""}</div></div>`;
     });
     html += `<svg class="dependency-layer" aria-hidden="true" width="${days * scale}" height="${filtered.length * rowHeight}"><defs><marker id="arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M 0 0 L 6 3 L 0 6 z" fill="#9bada0"/></marker><marker id="arrow-critical" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M 0 0 L 6 3 L 0 6 z" fill="#bd7668"/></marker></defs>${edges}</svg></div>`;
     $("gantt").innerHTML = html;
@@ -167,7 +184,24 @@
   function renderTable() {
     if (!filtered.length) { $("view-tasks").innerHTML = emptyMarkup(); return; }
     const names = Object.fromEntries(project.tasks.map(task => [task.id, task.name]));
-    $("view-tasks").innerHTML = `<div class="table-wrap"><table class="task-table"><thead><tr><th>Task name</th><th>Owner</th><th>Start</th><th>Most likely</th><th>Range</th><th>Predecessors</th><th>Progress</th><th></th></tr></thead><tbody>${filtered.map(task => `<tr class="phase-${phaseOf(task)}"><td><button class="table-task" data-edit="${task.id}"><b class="phase-dot"></b>${escape(task.name)}</button></td><td>${escape(task.owner || "Unassigned")}</td><td>${dateLabel(result.rows[task.id].start)}</td><td>${task.mode} days</td><td class="table-range">${task.min} - ${task.max}d</td><td class="table-deps">${escape(task.deps.map(id => names[id]).join(", ") || "None")}</td><td>${task.progress}%<div class="table-progress"><span style="width:${task.progress}%"></span></div></td><td><button class="icon-button" data-edit="${task.id}" title="Edit task" aria-label="Edit ${escape(task.name)}">${icon("pencil")}</button></td></tr>`).join("")}</tbody></table></div>`;
+    $("view-tasks").innerHTML = `<div class="table-wrap"><table class="task-table"><thead><tr><th>Task name</th><th>Owner</th><th>Start</th><th>Most likely</th><th>Range</th><th>Predecessors</th><th>Progress</th><th>Budget</th><th></th></tr></thead><tbody>${filtered.map(task => { const forecast = task.spent + task.burnRate * task.mode * (1 - task.progress / 100); return `<tr class="phase-custom"><td><button class="table-task" data-edit="${task.id}"><b class="phase-dot" style="background:${escape(phaseOf(task).color)}"></b>${escape(task.name)}</button></td><td>${escape(task.owner || "Unassigned")}</td><td>${dateLabel(result.rows[task.id].start)}</td><td>${task.mode} days</td><td class="table-range">${task.min} - ${task.max}d</td><td class="table-deps">${escape(task.deps.map(id => names[id]).join(", ") || "None")}</td><td>${task.progress}%<div class="table-progress"><span style="width:${task.progress}%"></span></div></td><td>${money(task.budget)}<span class="table-budget-forecast">Forecast ${money(forecast)}</span></td><td><button class="icon-button" data-edit="${task.id}" title="Edit task" aria-label="Edit ${escape(task.name)}">${icon("pencil")}</button></td></tr>`; }).join("")}</tbody></table></div>`;
+  }
+  function renderBudget() {
+    if (!project.tasks.length) { $("view-budget").innerHTML = emptyMarkup(); return; }
+    const rows = project.tasks.map(task => {
+      const remainingDuration = task.mode * (1 - task.progress / 100);
+      const forecast = task.spent + task.burnRate * remainingDuration;
+      return { task, remainingDuration, forecast, variance: forecast - task.budget };
+    });
+    const totalBudget = rows.reduce((sum, row) => sum + row.task.budget, 0);
+    const totalSpent = rows.reduce((sum, row) => sum + row.task.spent, 0);
+    const totalForecast = rows.reduce((sum, row) => sum + row.forecast, 0);
+    const variance = totalForecast - totalBudget;
+    const remainingBudget = totalBudget - totalSpent;
+    const spentPercent = totalBudget ? Math.min(100, Math.max(0, totalSpent / totalBudget * 100)) : 0;
+    const forecastPercent = totalBudget ? Math.max(0, totalForecast / totalBudget * 100) : 0;
+    const status = variance > 0 ? "Over budget" : "Within budget";
+    $("view-budget").innerHTML = `<div class="budget-layout"><section><div class="budget-heading"><div><h2 class="section-title">Task budgets</h2><p class="section-subtitle">Total and burn-rate forecast across ${project.tasks.length} tasks</p></div></div><div class="budget-metrics"><div class="budget-metric"><span>Total budget</span><strong>${money(totalBudget)}</strong></div><div class="budget-metric"><span>Current spend</span><strong>${money(totalSpent)}</strong></div><div class="budget-metric"><span>Forecast at completion</span><strong>${money(totalForecast)}</strong></div><div class="budget-metric ${variance > 0 ? "over" : "under"}"><span>${status}</span><strong>${money(Math.abs(variance))}</strong></div></div><div class="budget-bar-section"><div class="budget-bar-label"><span>Spent ${number(spentPercent)}%</span><span>${money(remainingBudget)} budget remaining</span></div><div class="budget-bar"><span style="width:${spentPercent}%"></span></div><div class="forecast-marker" style="left:${Math.min(100, forecastPercent)}%"><span>Forecast ${money(totalForecast)}</span></div></div><div class="task-budget-table"><table><thead><tr><th>Task</th><th>Budget</th><th>Current</th><th>Burn rate</th><th>Forecast</th><th>Variance</th></tr></thead><tbody>${rows.map(row => `<tr><td><button class="text-button" data-edit="${row.task.id}">${escape(row.task.name)}</button></td><td>${money(row.task.budget)}</td><td>${money(row.task.spent)}</td><td>${money(row.task.burnRate)} / day</td><td>${money(row.forecast)}</td><td class="${row.variance > 0 ? "over" : "under"}">${row.variance > 0 ? "+" : ""}${money(row.variance)}</td></tr>`).join("")}</tbody></table></div></section><aside class="budget-sidebar"><h3>Forecast assumptions</h3><div class="budget-detail"><span>Tasks tracked</span><strong>${rows.length}</strong></div><div class="budget-detail"><span>Combined burn rate</span><strong>${money(rows.reduce((sum, row) => sum + row.task.burnRate, 0))} / day</strong></div><p class="assumptions">Each task forecast = current spend + task burn rate × remaining task duration. Remaining duration is based on task completion and duration estimates.</p></aside></div>`;
   }
   function renderForecast() {
     if (!project.tasks.length) { $("view-forecast").innerHTML = emptyMarkup(); return; }
@@ -182,9 +216,13 @@
 
   function openTask(id = null) {
     editingId = id;
-    const task = project.tasks.find(item => item.id === id) || { name: "", owner: "", phase: "build", min: 2, mode: 3, max: 5, offset: 0, lag: 0, progress: 0, deps: [] };
+    const task = project.tasks.find(item => item.id === id) || { name: "", owner: "", phase: "build", min: 2, mode: 3, max: 5, offset: 0, lag: 0, progress: 0, budget: 0, spent: 0, burnRate: 0, deps: [] };
     $("editor-title").textContent = id ? "Edit task" : "Add a task";
-    for (const key of ["name", "owner", "phase", "min", "mode", "max", "lag", "progress"]) $("task-" + key).value = task[key];
+    $("task-phase").innerHTML = project.phases.map(phase => `<option value="${escape(phase.id)}">${escape(phase.name)}</option>`).join("");
+    for (const key of ["name", "owner", "phase", "min", "mode", "max", "lag", "progress", "budget", "spent", "burn-rate"]) {
+      const fieldKey = key === "burn-rate" ? "burnRate" : key;
+      $("task-" + key).value = task[fieldKey] ?? 0;
+    }
     $("task-offset").value = offsetDate(task.offset).toISOString().slice(0, 10);
     $("duration-units").textContent = project.includeWeekends ? "calendar days" : "working days";
     $("lag-units").textContent = project.includeWeekends ? "calendar days" : "working days";
@@ -208,6 +246,8 @@
     $("settings-start").value = project.start;
     $("settings-weekends").checked = project.includeWeekends;
     $("settings-note").value = project.note;
+    $("settings-phases").value = project.phases.map(phase => `${phase.name} | ${phase.color}`).join("\n");
+    $("settings-currency").value = project.currency;
     $("project-error").textContent = "";
     $("project-dialog").showModal();
   }
@@ -248,7 +288,11 @@
     try {
       const offset = (Date.parse($("task-offset").value + "T00:00:00Z") - Date.parse(project.start + "T00:00:00Z")) / DAY;
       if (offset < 0) throw new Error("Earliest start cannot precede the project start date.");
-      const task = { id: editingId || "task-" + (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8)), name: $("task-name").value.trim(), owner: $("task-owner").value.trim(), phase: $("task-phase").value, min: Number($("task-min").value), mode: Number($("task-mode").value), max: Number($("task-max").value), offset, lag: Number($("task-lag").value), progress: Number($("task-progress").value), deps: [...$("dependency-options").querySelectorAll("input:checked")].map(input => input.value) };
+      const budget = Number($("task-budget").value);
+      const spent = Number($("task-spent").value);
+      const burnRate = Number($("task-burn-rate").value);
+      if (![budget, spent, burnRate].every(value => Number.isFinite(value) && value >= 0)) throw new Error("Task budget values must be valid non-negative numbers.");
+      const task = { id: editingId || "task-" + (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8)), name: $("task-name").value.trim(), owner: $("task-owner").value.trim(), phase: $("task-phase").value, min: Number($("task-min").value), mode: Number($("task-mode").value), max: Number($("task-max").value), offset, lag: Number($("task-lag").value), progress: Number($("task-progress").value), budget, spent, burnRate, deps: [...$("dependency-options").querySelectorAll("input:checked")].map(input => input.value) };
       const next = clone(project);
       if (editingId) next.tasks[next.tasks.findIndex(item => item.id === editingId)] = task;
       else next.tasks.push(task);
@@ -269,7 +313,31 @@
   $("project-form").onsubmit = event => {
     event.preventDefault();
     try {
-      commit({ ...clone(project), name: $("settings-name").value.trim(), start: $("settings-start").value, includeWeekends: $("settings-weekends").checked, note: $("settings-note").value.trim() }, "Project settings updated.");
+      const palette = ["#245e4c", "#6c87bd", "#bf934b", "#a85c4d", "#7d77a4", "#4d8d8a"];
+      const lines = $("settings-phases").value.split("\n").map(line => line.trim()).filter(Boolean).slice(0, 20);
+      if (!lines.length) throw new Error("Add at least one project phase.");
+      const oldPhases = project.phases;
+      const phases = lines.map((line, index) => {
+        const parts = line.split("|");
+        const name = parts[0].trim().slice(0, 40);
+        const color = parts[1]?.trim();
+        if (!name) throw new Error("Each phase needs a name.");
+        if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Phase colors must use six-digit hex values, such as #245e4c.");
+        const oldByName = oldPhases.find(phase => phase.name.toLowerCase() === name.toLowerCase());
+        const oldByIndex = oldPhases[index];
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `phase-${index + 1}`;
+        return { id: oldByName?.id || oldByIndex?.id || slug, name, color: color || oldByName?.color || oldByIndex?.color || palette[index % palette.length] };
+      });
+      const validIds = new Set(phases.map(phase => phase.id));
+      const next = clone(project);
+      next.name = $("settings-name").value.trim();
+      next.start = $("settings-start").value;
+      next.includeWeekends = $("settings-weekends").checked;
+      next.note = $("settings-note").value.trim();
+      next.currency = $("settings-currency").value;
+      next.phases = phases;
+      next.tasks = next.tasks.map(task => ({ ...task, phase: validIds.has(task.phase) ? task.phase : phases[0].id }));
+      commit(next, "Project settings updated.");
       $("project-dialog").close();
     } catch (error) { $("project-error").textContent = error.message; }
   };

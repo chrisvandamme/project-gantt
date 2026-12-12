@@ -20,7 +20,9 @@ source version is `index.html`, with its adjacent scripts, stylesheet, and vendo
   Its lag is applied after each predecessor finish; its earliest-start date
   is an additional lower bound. Cycles are rejected.
 - Critical path highlights zero-slack tasks in the most-likely schedule.
-- Use task search, zoom, fit-to-width, task list, and risk forecast views.
+- Use task search, zoom, fit-to-width, task list, risk forecast, and budget views.
+- Set custom phases in Project settings, using one `Name | #hexcolor` entry per line. Assign each task to a configured phase in the task editor.
+- Set each task's total budget, current spend, and burn rate in the task editor. The Budget view totals these values and forecasts completion cost per task and for the project.
 - Project settings change the name, start date, and note. Changing the project
   start shifts the whole plan; earliest-start offsets remain relative to it.
 - Weekends are excluded by default. Enable "Include weekends in schedule" in
