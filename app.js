@@ -7,10 +7,11 @@
   const escape = value => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
   const icon = name => `<i data-lucide="${name}"></i>`;
   const number = value => Number(value.toFixed(1));
+  const phasePalette = ["#0072bd", "#d95319", "#edb120", "#7e2f8e", "#77ac30", "#4dbeee", "#a2142f"];
   const defaultPhases = () => [
-    { id: "discovery", name: "Discovery", color: "#245e4c" },
-    { id: "build", name: "Design & build", color: "#6c87bd" },
-    { id: "launch", name: "Launch", color: "#bf934b" }
+    { id: "discovery", name: "Discovery", color: phasePalette[0] },
+    { id: "build", name: "Design & build", color: phasePalette[1] },
+    { id: "launch", name: "Launch", color: phasePalette[2] }
   ];
   const phaseOf = task => project?.phases?.find(phase => phase.id === task.phase) || project?.phases?.[0] || defaultPhases()[0];
   const history = [];
@@ -36,7 +37,7 @@
     Schedule.validate(value);
     const numeric = (item, key) => Number.isFinite(Number(item[key])) && Number(item[key]) >= 0 ? Number(item[key]) : 0;
     const phases = Array.isArray(value.phases) && value.phases.length
-      ? value.phases.filter(phase => phase && typeof phase.name === "string" && phase.name.trim()).slice(0, 20).map((phase, index) => ({ id: typeof phase.id === "string" && phase.id ? phase.id : `phase-${index + 1}`, name: phase.name.trim().slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(phase.color) ? phase.color : ["#245e4c", "#6c87bd", "#bf934b", "#a85c4d", "#7d77a4", "#4d8d8a"][index % 6] }))
+      ? value.phases.filter(phase => phase && typeof phase.name === "string" && phase.name.trim()).slice(0, 20).map((phase, index) => ({ id: typeof phase.id === "string" && phase.id ? phase.id : `phase-${index + 1}`, name: phase.name.trim().slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(phase.color) ? phase.color : phasePalette[index % phasePalette.length] }))
       : defaultPhases();
     const validPhaseIds = new Set(phases.map(phase => phase.id));
     return { version: 1, name: value.name, start: value.start, includeWeekends: value.includeWeekends === true, note: typeof value.note === "string" ? value.note.slice(0, 180) : "", currency: typeof value.currency === "string" && /^[A-Z]{3}$/.test(value.currency) ? value.currency : "USD", phases, sample: value.sample === true, tasks: value.tasks.map(task => ({ id: task.id, name: task.name, owner: task.owner, phase: validPhaseIds.has(task.phase) ? task.phase : phases[0].id, min: task.min, mode: task.mode, max: task.max, deps: [...task.deps], progress: task.progress, offset: task.offset, lag: task.lag, budget: numeric(task, "budget"), spent: numeric(task, "spent"), burnRate: numeric(task, "burnRate") })) };
@@ -241,16 +242,46 @@
     $("task-dialog").showModal();
     $("task-name").focus();
   }
+  function addPhaseRow(phase, index) {
+    const colors = phasePalette.includes(phase.color.toLowerCase()) ? phasePalette : [phase.color, ...phasePalette];
+    const names = ["Blue", "Orange", "Yellow", "Purple", "Green", "Cyan", "Red"];
+    const row = document.createElement("div");
+    row.className = "phase-setting";
+    row.dataset.phaseId = phase.id;
+    row.innerHTML = `<div class="phase-setting-header"><label>Phase name<input class="phase-name" maxlength="40" required value="${escape(phase.name)}"></label><button type="button" class="icon-button phase-remove" title="Remove phase" aria-label="Remove phase">${icon("trash-2")}</button></div><fieldset class="phase-colors"><legend>Color</legend>${colors.map(color => { const paletteIndex = phasePalette.indexOf(color.toLowerCase()); const label = paletteIndex < 0 ? "Existing color" : names[paletteIndex]; return `<label class="phase-swatch" title="${label}"><input type="radio" name="phase-color-${index}" value="${escape(color)}" aria-label="${label}" ${color.toLowerCase() === phase.color.toLowerCase() ? "checked" : ""}><span style="background:${escape(color)}"></span></label>`; }).join("")}</fieldset>`;
+    $("settings-phases").appendChild(row);
+  }
   function openSettings() {
     $("settings-name").value = project.name;
     $("settings-start").value = project.start;
     $("settings-weekends").checked = project.includeWeekends;
     $("settings-note").value = project.note;
-    $("settings-phases").value = project.phases.map(phase => `${phase.name} | ${phase.color}`).join("\n");
+    $("settings-phases").replaceChildren();
+    project.phases.forEach(addPhaseRow);
     $("settings-currency").value = project.currency;
     $("project-error").textContent = "";
     $("project-dialog").showModal();
+    refreshIcons();
   }
+  $("add-phase").onclick = () => {
+    const rows = [...$("settings-phases").children];
+    if (rows.length >= 20) { $("project-error").textContent = "A project can contain up to 20 phases."; return; }
+    let index = 1;
+    const ids = new Set([...project.phases.map(phase => phase.id), ...rows.map(row => row.dataset.phaseId)]);
+    while (ids.has(`phase-${index}`)) index++;
+    addPhaseRow({ id: `phase-${index}`, name: "", color: phasePalette[rows.length % phasePalette.length] }, index + 20);
+    refreshIcons();
+    $("settings-phases").lastElementChild.querySelector(".phase-name").focus();
+  };
+  $("settings-phases").addEventListener("click", event => {
+    const button = event.target.closest(".phase-remove");
+    if (!button) return;
+    const row = button.closest(".phase-setting");
+    if ($("settings-phases").children.length === 1) { $("project-error").textContent = "A project needs at least one phase."; return; }
+    if (project.tasks.some(task => task.phase === row.dataset.phaseId)) { $("project-error").textContent = "Reassign tasks before removing their phase."; return; }
+    row.remove();
+    $("project-error").textContent = "";
+  });
   function confirmAction(title, message, action) {
     $("confirm-title").textContent = title;
     $("confirm-message").textContent = message;
@@ -313,21 +344,9 @@
   $("project-form").onsubmit = event => {
     event.preventDefault();
     try {
-      const palette = ["#245e4c", "#6c87bd", "#bf934b", "#a85c4d", "#7d77a4", "#4d8d8a"];
-      const lines = $("settings-phases").value.split("\n").map(line => line.trim()).filter(Boolean).slice(0, 20);
-      if (!lines.length) throw new Error("Add at least one project phase.");
-      const oldPhases = project.phases;
-      const phases = lines.map((line, index) => {
-        const parts = line.split("|");
-        const name = parts[0].trim().slice(0, 40);
-        const color = parts[1]?.trim();
-        if (!name) throw new Error("Each phase needs a name.");
-        if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Phase colors must use six-digit hex values, such as #245e4c.");
-        const oldByName = oldPhases.find(phase => phase.name.toLowerCase() === name.toLowerCase());
-        const oldByIndex = oldPhases[index];
-        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `phase-${index + 1}`;
-        return { id: oldByName?.id || oldByIndex?.id || slug, name, color: color || oldByName?.color || oldByIndex?.color || palette[index % palette.length] };
-      });
+      const phases = [...$("settings-phases").children].map(row => ({ id: row.dataset.phaseId, name: row.querySelector(".phase-name").value.trim(), color: row.querySelector('input[type="radio"]:checked').value }));
+      if (phases.some(phase => !phase.name)) throw new Error("Each phase needs a name.");
+      if (new Set(phases.map(phase => phase.name.toLowerCase())).size !== phases.length) throw new Error("Phase names must be unique.");
       const validIds = new Set(phases.map(phase => phase.id));
       const next = clone(project);
       next.name = $("settings-name").value.trim();
